@@ -4,6 +4,8 @@ const CARD_SIDE_PADDING = 42;
 const CARD_CONTENT_WIDTH = CANVAS_WIDTH - CARD_SIDE_PADDING * 2;
 const EXPORT_IMAGE_MIME = "image/png";
 const EXPORT_IMAGE_EXTENSION = ".png";
+const SUPPORTED_INPUT_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const SUPPORTED_INPUT_IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const EXPORT_ZIP_COMPRESSION = "STORE";
 const STORAGE_KEY = "graphicTextLayoutState.v1";
 const PROJECTS_STORAGE_KEY = "graphicTextLayoutProjects.v1";
@@ -475,7 +477,7 @@ function readForm() {
     lineHeight: clamp(Number(els.lineHeight.value) || 1.85, 1.25, 2.4),
     zhFont: FONT_STACKS[els.zhFont.value] ? els.zhFont.value : "zh-system",
     enFont: FONT_STACKS[els.enFont.value] ? els.enFont.value : "en-system",
-    imageHeight: clamp(Number(els.imageHeight.value) || 520, 220, 760),
+    imageHeight: clamp(Number(els.imageHeight.value) || 520, 220, 1000),
     headerMode: state.headerMode === "first" ? "first" : "every",
     appMode: state.appMode === "article" ? "article" : "cards",
     articleTheme: normalizeArticleTheme(state.articleTheme),
@@ -497,7 +499,7 @@ function applyForm(data) {
   els.accentColor.value = data.accentColor ?? "#2563eb";
   els.bgColor.value = data.bgColor ?? "#ffffff";
   els.fontSize.value = data.fontSize ?? "31";
-  els.lineHeight.value = Number(data.lineHeight) <= 1.65 ? "1.85" : data.lineHeight ?? "1.85";
+  els.lineHeight.value = data.lineHeight ?? "1.85";
   els.zhFont.value = FONT_STACKS[data.zhFont] ? data.zhFont : "zh-system";
   els.enFont.value = FONT_STACKS[data.enFont] ? data.enFont : "en-system";
   els.imageHeight.value = String(data.imageHeight ?? "520") === "380" ? "520" : data.imageHeight ?? "520";
@@ -761,7 +763,7 @@ function migrateStoredState(data) {
     "“请你从某个领域里，选择一个研究生水平的概念。然后写一个寓言故事，用间接的方式把这个概念讲清楚。不要一开始就说答案，尽量到故事快结束的时候，才让人意识到原来讲的是这个概念。故事结束后，再解释这个概念，以及故事里的隐喻分别对应什么。”",
   );
   if (String(data.imageHeight) === "380") data.imageHeight = "520";
-  if (Number(data.lineHeight) <= 1.65) data.lineHeight = "1.85";
+  if (!Number.isFinite(Number(data.lineHeight))) data.lineHeight = "1.85";
   data.headerMode = data.headerMode === "first" ? "first" : "every";
   data.appMode = data.appMode === "article" ? "article" : "cards";
   data.articleTheme = normalizeArticleTheme(data.articleTheme);
@@ -1311,6 +1313,23 @@ async function readFileAsDataURL(file) {
   });
 }
 
+function isSupportedInputImage(file) {
+  const type = String(file?.type || "").toLowerCase();
+  if (SUPPORTED_INPUT_IMAGE_TYPES.has(type)) return true;
+  const name = String(file?.name || "").toLowerCase();
+  const dotIndex = name.lastIndexOf(".");
+  return dotIndex >= 0 && SUPPORTED_INPUT_IMAGE_EXTENSIONS.has(name.slice(dotIndex));
+}
+
+async function readSupportedImage(file) {
+  if (!isSupportedInputImage(file)) {
+    throw new Error("仅支持 PNG、JPG/JPEG 和 WebP 图片");
+  }
+  const src = await readFileAsDataURL(file);
+  await loadImage(src);
+  return src;
+}
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1323,29 +1342,41 @@ function loadImage(src) {
 async function handleContentImage(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-  const src = await readFileAsDataURL(file);
-  const id = `img_${Date.now().toString(36)}`;
-  state.images[id] = {
-    src,
-    name: file.name,
-    crop: null,
-    layout: null,
-  };
-  updateImageList();
-  insertAtSelection(els.content, `\n[[image:${id}]]\n`);
-  event.target.value = "";
+  try {
+    const src = await readSupportedImage(file);
+    const id = `img_${Date.now().toString(36)}`;
+    state.images[id] = {
+      src,
+      name: file.name,
+      crop: null,
+      layout: null,
+    };
+    updateImageList();
+    insertAtSelection(els.content, `\n[[image:${id}]]\n`);
+    els.status.textContent = `已插入 ${file.name}`;
+  } catch (error) {
+    els.status.textContent = error?.message || "图片读取失败";
+  } finally {
+    event.target.value = "";
+  }
 }
 
 async function handleAvatar(event) {
   const file = event.target.files?.[0];
   if (!file) return;
-  state.avatar = await readFileAsDataURL(file);
-  state.avatarCrop = null;
-  updateAvatarPreview();
-  updateImageList();
-  requestRender();
-  await openCropper("avatar");
-  event.target.value = "";
+  try {
+    state.avatar = await readSupportedImage(file);
+    state.avatarCrop = null;
+    updateAvatarPreview();
+    updateImageList();
+    requestRender();
+    await openCropper("avatar");
+    els.status.textContent = `已载入头像 ${file.name}`;
+  } catch (error) {
+    els.status.textContent = error?.message || "头像读取失败";
+  } finally {
+    event.target.value = "";
+  }
 }
 
 async function updateAvatarPreview() {
@@ -1771,6 +1802,8 @@ function parseBlocks(content) {
       const imageInline = trimmed.match(/^\[\[image:([\w-]+)\]\]$/);
       if (imageInline) {
         blocks.push({ type: "image", id: imageInline[1] });
+      } else if (trimmed === "[[pagebreak]]") {
+        blocks.push({ type: "pagebreak" });
       } else if (trimmed.startsWith("# ")) {
         const contentStart = trimmedStart + 2 + countLeadingSpaces(trimmed.slice(2));
         blocks.push({ type: "h1", tokens: parseInline(trimmed.slice(2).trim(), contentStart) });
@@ -2113,6 +2146,11 @@ async function buildPages(settings) {
   }
 
   for (const block of blocks) {
+    if (block.type === "pagebreak") {
+      finishPage();
+      continue;
+    }
+
     if (block.type === "image") {
       const data = settings.images[block.id];
       if (!data) continue;
@@ -2199,6 +2237,8 @@ async function buildScrollPage(settings) {
   let hasContent = false;
 
   for (const block of blocks) {
+    if (block.type === "pagebreak") continue;
+
     if (block.type === "image") {
       const data = settings.images[block.id];
       if (!data) continue;
@@ -2378,6 +2418,8 @@ function collectImageHits(page, scrollPage = false) {
         y: top,
         width: item.width,
         height: Math.max(0, bottom - top),
+        radius: item.radius || 0,
+        sourceRect: item.sourceRect,
         baseWidth: item.baseWidth || item.width,
         maxWidth: item.maxWidth || CARD_CONTENT_WIDTH,
       };
@@ -2614,6 +2656,12 @@ function markdownToArticleHtml(markdown, images = {}) {
       continue;
     }
     if (!trimmed) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+
+    if (trimmed === "[[pagebreak]]") {
       flushParagraph();
       flushList();
       continue;
@@ -2967,18 +3015,57 @@ function setScrollOffset(value) {
 }
 
 async function downloadCanvas(canvas, filename) {
-  const writable = await chooseSaveTarget(filename, EXPORT_IMAGE_MIME, EXPORT_IMAGE_EXTENSION);
+  const animated = await renderAnimatedWebPBlob(canvas);
+  const outputBlob = animated?.blob || await canvasToLosslessPngBlob(canvas);
+  const outputFilename = animated
+    ? filename.replace(/\.png$/i, ".webp")
+    : filename;
+  const outputMime = animated ? "image/webp" : EXPORT_IMAGE_MIME;
+  const outputExtension = animated ? ".webp" : EXPORT_IMAGE_EXTENSION;
+  const writable = await chooseSaveTarget(outputFilename, outputMime, outputExtension);
   if (writable === false) {
     els.status.textContent = "已取消下载";
     return;
   }
-  const blob = await canvasToLosslessPngBlob(canvas);
-  if (!blob) {
+  if (!outputBlob) {
     els.status.textContent = "图片生成失败，请调整内容后再试";
     return;
   }
-  await saveBlob(blob, filename, writable);
-  els.status.textContent = writable ? `已保存 ${filename}` : `已交给浏览器下载 ${filename}`;
+  await saveBlob(outputBlob, outputFilename, writable);
+  els.status.textContent = writable ? `已保存 ${outputFilename}` : `已交给浏览器下载 ${outputFilename}`;
+}
+
+function isWebPSource(image) {
+  const src = String(image?.src || "").toLowerCase();
+  const name = String(image?.name || "").toLowerCase();
+  return src.startsWith("data:image/webp") || /\.webp(?:$|[?#])/.test(src) || name.endsWith(".webp");
+}
+
+async function renderAnimatedWebPBlob(canvas) {
+  if (canvas._scrollPage) return null;
+  const candidates = (canvas._imageHits || []).filter((hit) => isWebPSource(state.images[hit.imageId]));
+  if (!candidates.length) return null;
+  if (candidates.length > 1) {
+    els.status.textContent = "单张卡片暂时只支持合成一张动态 WebP";
+    return null;
+  }
+  const hit = candidates[0];
+  const image = state.images[hit.imageId];
+  const response = await fetch("/api/render-animated-webp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      base: canvas.toDataURL("image/png"),
+      source: image.src,
+      placement: hit,
+    }),
+  });
+  if (response.status === 422) return null;
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || "动态 WebP 生成失败");
+  }
+  return { blob: await response.blob() };
 }
 
 async function chooseSaveTarget(filename, mimeType, extension) {
@@ -2988,7 +3075,7 @@ async function chooseSaveTarget(filename, mimeType, extension) {
       suggestedName: filename,
       types: [
         {
-          description: extension === ".zip" ? "ZIP 压缩包" : "PNG 图片",
+          description: extension === ".zip" ? "ZIP 压缩包" : extension === ".webp" ? "动态 WebP 图片" : "PNG 图片",
           accept: {
             [mimeType]: [extension],
           },
@@ -3048,12 +3135,16 @@ async function downloadAll() {
   try {
     const zip = new window.JSZip();
     for (const [index, canvas] of state.canvases.entries()) {
-      const blob = await canvasToLosslessPngBlob(canvas);
+      const animated = await renderAnimatedWebPBlob(canvas);
+      const blob = animated?.blob || await canvasToLosslessPngBlob(canvas);
       if (!blob) {
         els.status.textContent = "图片生成失败，请调整内容后再试";
         return;
       }
-      const filename = state.mode === "scroll" ? "layout-scroll-shot.png" : `layout-page-${String(index + 1).padStart(2, "0")}.png`;
+      const extension = animated ? "webp" : "png";
+      const filename = state.mode === "scroll"
+        ? `layout-scroll-shot.${extension}`
+        : `layout-page-${String(index + 1).padStart(2, "0")}.${extension}`;
       zip.file(filename, blob);
     }
     const blob = await zip.generateAsync({
@@ -3251,6 +3342,72 @@ resetTextHistory();
 updateProjectHistory();
 bindEvents();
 render();
+
+window.WriteThenPublish = Object.freeze({
+  getEditorContext() {
+    return {
+      text: els.content.value,
+      selection: els.content.value.slice(els.content.selectionStart, els.content.selectionEnd),
+      selectionStart: els.content.selectionStart,
+      selectionEnd: els.content.selectionEnd,
+      readOnly: els.content.readOnly,
+      appMode: state.appMode,
+    };
+  },
+  replaceContent(value) {
+    if (els.content.readOnly) throw new Error("当前说明项目为只读，请先新建图文");
+    commitTextHistory();
+    els.content.value = String(value || "");
+    els.content.focus();
+    els.content.setSelectionRange(els.content.value.length, els.content.value.length);
+    commitTextHistory();
+    requestRender();
+  },
+  replaceRange(start, end, value) {
+    if (els.content.readOnly) throw new Error("当前说明项目为只读，请先新建图文");
+    const safeStart = clamp(Number(start) || 0, 0, els.content.value.length);
+    const safeEnd = clamp(Number(end) || safeStart, safeStart, els.content.value.length);
+    commitTextHistory();
+    els.content.value = `${els.content.value.slice(0, safeStart)}${String(value || "")}${els.content.value.slice(safeEnd)}`;
+    const cursor = safeStart + String(value || "").length;
+    els.content.focus();
+    els.content.setSelectionRange(cursor, cursor);
+    commitTextHistory();
+    requestRender();
+  },
+  appendContent(value) {
+    if (els.content.readOnly) throw new Error("当前说明项目为只读，请先新建图文");
+    const separator = els.content.value.trim() ? "\n\n" : "";
+    this.replaceRange(els.content.value.length, els.content.value.length, `${separator}${String(value || "")}`);
+  },
+  registerImages(images) {
+    for (const image of Array.isArray(images) ? images : []) {
+      if (!image?.id || !image?.src) continue;
+      state.images[image.id] = {
+        src: image.src,
+        name: image.name || image.id,
+        crop: null,
+        layout: null,
+      };
+    }
+    updateImageList();
+  },
+  applyCardPreset(preset) {
+    if (!["editorial", "balanced"].includes(preset)) return;
+    if (preset === "editorial") {
+      els.fontSize.value = "34";
+      els.lineHeight.value = "1.62";
+      els.imageHeight.value = "980";
+      state.headerMode = "first";
+    } else {
+      els.fontSize.value = "30";
+      els.lineHeight.value = "1.7";
+      els.imageHeight.value = "440";
+      state.headerMode = "every";
+    }
+    updateHeaderModeButton();
+  },
+});
 
 if (window.lucide) {
   window.lucide.createIcons();

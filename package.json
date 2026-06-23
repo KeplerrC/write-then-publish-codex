@@ -1,9 +1,21 @@
 {
-  "name": "write-then-publish",
-  "version": "1.0.0",
+  "name": "write-then-publish-codex",
+  "version": "2.0.0",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "open": "open index.html",
-    "start": "python3 -m http.server 5173"
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "publish": "node scripts/publish-to-browser.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@openai/codex-sdk": "^0.141.0",
+    "jszip": "^3.10.1",
+    "lucide": "^1.21.0",
+    "sharp": "^0.35.2"
   }
 }

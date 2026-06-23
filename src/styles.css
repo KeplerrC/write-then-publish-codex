@@ -75,8 +75,14 @@
   box-sizing: border-box;
 }
 
+html {
+  width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
+  width: 100%;
   min-height: 100vh;
   overflow: hidden;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -102,12 +108,24 @@ button:disabled {
 
 .workspace {
   display: grid;
-  grid-template-columns: var(--history-width-collapsed, 48px) 6px minmax(360px, var(--editor-width, 500px)) 6px minmax(360px, 1fr);
+  grid-template-columns:
+    var(--history-width-collapsed, 48px)
+    6px
+    minmax(320px, min(var(--editor-width, 500px), 42vw))
+    6px
+    minmax(320px, 1fr);
+  width: 100%;
+  min-width: 0;
   height: 100vh;
 }
 
 .workspace.history-open {
-  grid-template-columns: var(--history-width, 260px) 6px minmax(360px, var(--editor-width, 500px)) 6px minmax(360px, 1fr);
+  grid-template-columns:
+    minmax(220px, min(var(--history-width, 260px), 24vw))
+    6px
+    minmax(320px, min(var(--editor-width, 500px), 40vw))
+    6px
+    minmax(320px, 1fr);
 }
 
 .site-credit {
@@ -234,7 +252,9 @@ body.resizing-panels textarea {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow: visible;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--paper);
   border-right: 1px solid var(--line);
   padding: 18px;
@@ -630,7 +650,163 @@ textarea {
 
 .editor-textarea {
   height: auto;
-  min-height: 360px;
+  min-height: 260px;
+}
+
+.ai-writer {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 10px;
+  max-height: min(52vh, 560px);
+  overflow: auto;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--soft) 88%, transparent), var(--paper));
+  box-shadow: var(--shadow-soft);
+}
+
+.ai-writer-head,
+.ai-writer-head-actions,
+.ai-writer-actions,
+.ai-draft-head,
+.ai-draft-actions {
+  display: flex;
+  align-items: center;
+}
+
+.ai-writer-head {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ai-writer-head h2 {
+  margin: 1px 0 0;
+  font-size: 16px;
+}
+
+.ai-kicker {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+}
+
+.ai-writer-head-actions {
+  gap: 7px;
+}
+
+.ai-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ai-connection::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d59b2f;
+  content: "";
+}
+
+.ai-connection[data-state="ready"]::before {
+  background: var(--green);
+}
+
+.ai-connection[data-state="error"]::before {
+  background: var(--coral);
+}
+
+.ai-writer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(90px, 0.7fr));
+  gap: 8px;
+}
+
+.ai-writer textarea,
+.ai-writer select {
+  width: 100%;
+  flex: none;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--control-bg);
+  outline: 0;
+}
+
+.ai-writer textarea {
+  resize: vertical;
+  padding: 9px 10px;
+  line-height: 1.45;
+}
+
+.ai-writer select {
+  height: 38px;
+}
+
+.ai-advanced {
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+
+.ai-advanced summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.ai-advanced[open] summary {
+  margin-bottom: 8px;
+}
+
+.ai-writer-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-writer-status {
+  min-width: 180px;
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ai-draft-panel {
+  display: grid;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-draft-head {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ai-draft-head strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.ai-draft-panel textarea {
+  min-height: 150px;
+  max-height: 280px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.ai-draft-actions {
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 textarea:focus,
@@ -768,6 +944,10 @@ body[data-app-mode="article"] .profile-inline {
   border-color: var(--active-border);
   color: var(--active-text);
   background: var(--active-bg);
+}
+
+.tool-menu:not([open]) > .tool-popover {
+  display: none;
 }
 
 .tool-button.active {
@@ -945,6 +1125,7 @@ body[data-app-mode="article"] .profile-inline {
 }
 
 .preview-panel {
+  min-width: 0;
   padding: 24px 28px 40px;
   background: var(--preview-bg);
 }
@@ -999,7 +1180,7 @@ body[data-app-mode="article"] .profile-inline {
 
 .pages {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 24px;
   padding-top: 28px;
   align-items: start;
@@ -1245,6 +1426,7 @@ body[data-app-mode="article"] .profile-inline {
 
 .page-shell {
   display: grid;
+  min-width: 0;
   gap: 10px;
 }
 
@@ -1555,10 +1737,15 @@ body[data-app-mode="article"] .profile-inline {
   }
 
   .editor-panel {
-    height: 72vh;
-    min-height: 560px;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .ai-writer-grid {
+    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(90px, 0.7fr));
   }
 
   .preview-panel {
@@ -1578,15 +1765,35 @@ body[data-app-mode="article"] .profile-inline {
 }
 
 @media (max-width: 620px) {
+  .site-credit {
+    position: static;
+    width: max-content;
+    max-width: calc(100% - 28px);
+    margin: 12px auto;
+    white-space: nowrap;
+  }
+
   .editor-panel,
   .preview-panel {
     padding: 14px;
   }
 
   .editor-panel {
-    height: 78vh;
-    min-height: 560px;
+    height: auto;
+    min-height: 0;
     gap: 10px;
+  }
+
+  .ai-writer {
+    max-height: none;
+  }
+
+  .ai-writer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ai-topic-field {
+    grid-column: 1 / -1;
   }
 
   .brand-row h1 {
@@ -1646,8 +1853,8 @@ body[data-app-mode="article"] .profile-inline {
   .preview-topbar {
     position: static;
     display: grid;
-    margin: -18px -18px 18px;
-    padding: 18px 18px 14px;
+    margin: -14px -14px 14px;
+    padding: 14px;
   }
 
   .preview-topbar::before,
@@ -1665,6 +1872,8 @@ body[data-app-mode="article"] .profile-inline {
 
   .pages {
     grid-template-columns: 1fr;
+    gap: 16px;
+    padding-top: 14px;
   }
 
   .pages.scroll-mode .page-shell {

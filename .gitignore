@@ -2,3 +2,5 @@ node_modules
 outputs
 .DS_Store
 .vercel
+server/runtime/*.json
+server/runtime/*.tmp
